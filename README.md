@@ -17,3 +17,4 @@ A fully functional, standalone synthesizer built entirely in base MATLAB. This p
 
 ## Technical Details
 Audio is processed in a state-machine loop using MATLAB's `audioDeviceWriter` and a fixed-rate timer function. Waveform generation (like sawtooth and triangle) is calculated manually via basic math functions to ensure maximum compatibility across different MATLAB versions.
+<img width="1374" height="913" alt="image" src="https://github.com/user-attachments/assets/7cc990cb-f2c8-4b89-94d2-68823908fd3b" />
