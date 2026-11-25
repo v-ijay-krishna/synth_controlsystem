@@ -1,0 +1,297 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MATLAB Synth Studio (Web)</title>
+<meta name="description" content="A browser port of MATLAB Synth Studio by Vijay Krishna: oscillators, ADSR envelope, one-pole low-pass filter, sequencer and live oscilloscope.">
+<style>
+/*
+VOICE: an instrument panel, calm and technical, faithful to the original MATLAB GUI.
+IDEA: the MATLAB figure window, rebuilt as a hardware-style synth front panel.
+PICTURE: the live oscilloscope across the top, the three original panels beneath.
+COLOUR and TYPE: the original palette (#1a1a1a ground, #262626 panels, cyan #00b3cc trace, green play, red stop); system UI type, monospace readouts.
+LAYOUT: scope band, three-panel row, keyboard, then "how it works".
+*/
+:root{--bg:#1a1a1a;--pnl:#262626;--line:#4d4d4d;--txt:#e6e6e6;--mute:#9a9a9a;--acc:#00b3cc;--amber:#ffcc66;--green:#00804d;--red:#b33333;color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--txt);font:15px/1.5 -apple-system,"Segoe UI",Helvetica,Arial,sans-serif;overflow-x:clip}
+.wrap{max-width:1100px;margin:0 auto;padding:20px max(3vw,14px) 48px}
+header{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:8px 20px;margin-bottom:14px}
+h1{font-size:24px;margin:0;letter-spacing:.2px}
+header p{margin:0;color:var(--mute);font-size:14px}
+header a{color:var(--acc)}
+.panel{background:var(--pnl);border:1px solid var(--line);border-radius:6px;padding:12px 16px 16px;position:relative}
+.panel h2{margin:0 0 10px;font-size:12px;font-weight:700;text-align:center;color:var(--txt);letter-spacing:.12em}
+.scope{height:260px;padding:10px}
+.scope canvas{display:block;width:100%;height:calc(100% - 26px);background:#000;border-radius:3px}
+.row{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-top:12px}
+label.lbl{display:block;text-align:center;font-size:13px;color:var(--txt);margin-top:8px}
+.readout{text-align:center;font:600 20px ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;color:var(--acc);margin:2px 0 6px}
+.amber{color:var(--amber)}
+input[type=range]{width:100%;accent-color:var(--acc);height:28px}
+select{width:100%;background:#1f1f1f;color:var(--txt);border:1px solid var(--line);border-radius:4px;padding:9px 8px;font-size:15px}
+.adsr{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;align-items:end}
+.adsr div{display:flex;flex-direction:column;align-items:center}
+.adsr input{writing-mode:vertical-lr;direction:rtl;width:30px;height:120px}
+.adsr b{font-size:13px}
+.adsr span{font:12px ui-monospace,Menlo,Consolas,monospace;color:var(--mute);margin-top:2px}
+#env{display:block;width:100%;height:64px;margin:4px 0 8px;background:#1f1f1f;border-radius:3px}
+button{font:700 14px/1 -apple-system,"Segoe UI",Helvetica,Arial,sans-serif;border:0;border-radius:5px;padding:13px 10px;color:#fff;cursor:pointer;min-height:44px}
+button:focus-visible,select:focus-visible,input:focus-visible,.key:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.grey{background:#4d4d4d}.go{background:var(--green)}.stop{background:var(--red)}
+.btns{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}
+.kb{margin-top:12px}
+.keys{position:relative;height:150px;user-select:none;touch-action:none}
+.key{position:absolute;top:0;border-radius:0 0 5px 5px;cursor:pointer}
+.white{background:#e9e9e9;border:1px solid #888;height:150px;z-index:1}
+.black{background:#111;border:1px solid #000;height:92px;z-index:2}
+.white.on{background:var(--acc)}.black.on{background:#007f91}
+.key small{position:absolute;bottom:6px;left:0;right:0;text-align:center;font:11px ui-monospace,Menlo,Consolas,monospace;color:#555;pointer-events:none}
+.black small{color:#888}
+.hint{color:var(--mute);font-size:13px;margin:8px 2px 0}
+kbd{font:12px ui-monospace,Menlo,Consolas,monospace;background:#333;border:1px solid #555;border-radius:3px;padding:0 5px}
+.how{margin-top:28px;display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:24px}
+.how h3{font-size:18px;margin:0 0 8px}
+.how p{margin:0 0 12px;color:#cfcfcf;max-width:68ch}
+.chain{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:4px 0 14px}
+.chain span{background:var(--pnl);border:1px solid var(--line);border-radius:4px;padding:6px 10px;font-size:13px;white-space:nowrap}
+.chain i{color:var(--mute);font-style:normal}
+.eq{background:#111;border:1px solid var(--line);border-radius:4px;padding:12px 14px;font:15px ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;color:var(--acc);margin:0 0 12px;overflow-x:auto}
+footer{margin-top:28px;color:var(--mute);font-size:13px;border-top:1px solid #333;padding-top:14px}
+footer a{color:var(--acc)}
+.start{position:absolute;inset:36px 10px 10px;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.55);border-radius:3px}
+.start button{background:var(--acc);color:#00242a;font-size:16px;padding:14px 22px}
+@media(max-width:860px){.row{grid-template-columns:minmax(0,1fr)}.how{grid-template-columns:minmax(0,1fr)}.scope{height:200px}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>MATLAB Synth Studio <span style="color:var(--mute);font-weight:400">· web</span></h1>
+    <p>A sample-for-sample browser port of my MATLAB synthesizer. <a href="https://github.com/v-ijay-krishna/synth_controlsystem">Source on GitHub</a></p>
+  </header>
+
+  <section class="panel scope" aria-label="Oscilloscope">
+    <h2>OSCILLOSCOPE</h2>
+    <canvas id="scope"></canvas>
+    <div class="start" id="startOverlay"><button id="startBtn">Click to start audio</button></div>
+  </section>
+
+  <div class="row">
+    <section class="panel" aria-label="Oscillator">
+      <h2>OSCILLATOR</h2>
+      <label class="lbl" for="freq">Frequency</label>
+      <div class="readout" id="freqOut">440 Hz</div>
+      <input id="freq" type="range" min="50" max="1000" value="440" step="1">
+      <label class="lbl" for="wave">Waveform</label>
+      <select id="wave"><option>sine</option><option>square</option><option>saw</option><option>triangle</option></select>
+      <label class="lbl amber" for="vol">Master Volume</label>
+      <input id="vol" type="range" min="0" max="1" value="0.5" step="0.01">
+    </section>
+
+    <section class="panel" aria-label="Envelope">
+      <h2>ENVELOPE</h2>
+      <canvas id="env" aria-hidden="true"></canvas>
+      <div class="adsr">
+        <div><b>A</b><input id="a" type="range" min="0.01" max="2" step="0.01" value="0.02" aria-label="Attack"><span id="aOut"></span></div>
+        <div><b>D</b><input id="d" type="range" min="0.01" max="2" step="0.01" value="0.10" aria-label="Decay"><span id="dOut"></span></div>
+        <div><b>S</b><input id="s" type="range" min="0" max="1" step="0.01" value="0.60" aria-label="Sustain"><span id="sOut"></span></div>
+        <div><b>R</b><input id="r" type="range" min="0.01" max="3" step="0.01" value="0.10" aria-label="Release"><span id="rOut"></span></div>
+      </div>
+      <div style="display:flex;justify-content:center;margin-top:10px"><button class="grey" id="reset" style="width:60%">Reset Default</button></div>
+    </section>
+
+    <section class="panel" aria-label="Sequencer">
+      <h2>SEQUENCER</h2>
+      <label class="lbl" for="track" style="margin-top:0">Select Track:</label>
+      <select id="track">
+        <option value="ode">Ode to Joy (Beethoven)</option>
+        <option value="twinkle">Twinkle Twinkle Little Star</option>
+        <option value="sarali">Sarali Varisai 1 (Mayamalavagowla)</option>
+      </select>
+      <div class="btns">
+        <button class="go" id="play">PLAY SONG</button>
+        <button class="stop" id="stopBtn">STOP</button>
+      </div>
+      <div class="btns">
+        <button class="grey" id="hold">Hold Note</button>
+        <button class="grey" id="release">Release</button>
+      </div>
+    </section>
+  </div>
+
+  <section class="panel kb" aria-label="Keyboard">
+    <h2>KEYBOARD</h2>
+    <div class="keys" id="keys"></div>
+    <p class="hint">Click the keys, or play with your computer keyboard: <kbd>A</kbd> <kbd>W</kbd> <kbd>S</kbd> <kbd>E</kbd> <kbd>D</kbd> <kbd>F</kbd> <kbd>T</kbd> <kbd>G</kbd> <kbd>Y</kbd> <kbd>H</kbd> <kbd>U</kbd> <kbd>J</kbd> <kbd>K</kbd> (C4 to C5). Like the original, it is monophonic and glides between notes.</p>
+  </section>
+
+  <section class="how">
+    <div>
+      <h3>How it works</h3>
+      <p>The original runs in base MATLAB with no toolboxes: a fixed-rate timer renders 2,048-sample blocks at 44.1 kHz and hands them to <code>audioDeviceWriter</code>. This page runs the same signal chain in a Web Audio worklet, with the same constants, rates and state machine.</p>
+      <div class="chain"><span>Phase accumulator</span><i>→</i><span>Waveform</span><i>→</i><span>ADSR state machine</span><i>→</i><span>One-pole low-pass</span><i>→</i><span>Volume</span></div>
+      <p><b>Oscillator.</b> A phase accumulator advances by f/fs each sample. Within each block the frequency ramps linearly from the previous value to the new one, which is why notes glide. Saw and triangle are computed from the phase directly, without toolbox functions.</p>
+      <p><b>Envelope.</b> A four-state machine (attack, decay, sustain, release) moves the gain linearly; each stage's per-sample step is 1 / (time × fs + 1).</p>
+    </div>
+    <div>
+      <h3>The filter, as a control system</h3>
+      <p>Every sample passes through a first-order IIR low-pass, the control-systems heart of the project:</p>
+      <div class="eq">y[n] = 0.49 · y[n−1] + 0.51 · x[n]<br><br>H(z) = 0.51 / (1 − 0.49 z⁻¹)</div>
+      <p>Its single pole at z = 0.49 sits inside the unit circle, so the filter is stable, with unity gain at DC. It gently smooths the sharp edges of the square and saw waves; you can see the rounded corners on the oscilloscope.</p>
+    </div>
+  </section>
+
+  <footer>Built by <a href="https://github.com/v-ijay-krishna">Vijay Krishna</a> for a control systems course, ported to the web. Melodies are public-domain or traditional.</footer>
+</div>
+
+<script>
+{
+const WORKLET = `
+class Synth extends AudioWorkletProcessor{
+  constructor(){super();
+    this.c={freq:440,wave:'sine',gate:0,adsr:[0.02,0.10,0.60,0.10],vol:0.5};
+    this.phase=0;this.prevFreq=440;this.env=0;this.state=0;this.pOut=0;
+    this.blockN=2048;this.pos=2048;this.fStart=440;this.fEnd=440;
+    this.port.onmessage=e=>Object.assign(this.c,e.data);}
+  wave(w,p){switch(w){
+    case 'square':{const v=Math.sin(2*Math.PI*p);return v>0?1:v<0?-1:0;}
+    case 'saw':return 2*(p-Math.floor(p+0.5));
+    case 'triangle':return 2*Math.abs(2*(p-Math.floor(p+0.5)))-1;
+    default:return Math.sin(2*Math.PI*p);}}
+  process(_,outputs){
+    const out=outputs[0][0];const fs=sampleRate;const c=this.c;
+    const a=c.adsr,att=1/(a[0]*fs+1),dec=1/(a[1]*fs+1),sus=a[2],rel=1/(a[3]*fs+1),alpha=0.49;
+    for(let i=0;i<out.length;i++){
+      if(this.pos>=this.blockN){this.pos=0;this.fStart=this.prevFreq;this.fEnd=c.freq;this.prevFreq=c.freq;}
+      const f=this.fStart+(this.fEnd-this.fStart)*(this.pos/(this.blockN-1));this.pos++;
+      this.phase+=f/fs;this.phase-=Math.floor(this.phase);
+      if(c.gate===1){if(this.state===0||this.state===4)this.state=1;}
+      else if(this.state!==0&&this.state!==4)this.state=4;
+      switch(this.state){
+        case 1:this.env+=att;if(this.env>=1){this.env=1;this.state=2;}break;
+        case 2:this.env-=dec;if(this.env<=sus){this.env=sus;this.state=3;}break;
+        case 3:this.env=sus;break;
+        case 4:this.env-=rel;if(this.env<=0){this.env=0;this.state=0;}break;
+        default:this.env=0;}
+      const y=this.wave(c.wave,this.phase)*this.env;
+      this.pOut=alpha*this.pOut+(1-alpha)*y;
+      out[i]=this.pOut*c.vol;
+    }
+    for(let ch=1;ch<outputs[0].length;ch++)outputs[0][ch].set(out);
+    return true;}
+}
+registerProcessor('matlab-synth',Synth);`;
+
+const $=id=>document.getElementById(id);
+const ctrl={freq:440,wave:'sine',gate:0,adsr:[0.02,0.10,0.60,0.10],vol:0.5};
+let ac=null,node=null,an=null;
+function send(){if(node)node.port.postMessage(ctrl);}
+
+async function start(){
+  if(ac){if(ac.state!=='running')await ac.resume();return;}
+  try{
+    ac=new (window.AudioContext||window.webkitAudioContext)();
+    const url=URL.createObjectURL(new Blob([WORKLET],{type:'application/javascript'}));
+    await ac.audioWorklet.addModule(url);
+    node=new AudioWorkletNode(ac,'matlab-synth',{numberOfInputs:0,outputChannelCount:[2]});
+    an=ac.createAnalyser();an.fftSize=2048;
+    node.connect(an);an.connect(ac.destination);send();
+    $('startOverlay').style.display='none';
+  }catch(err){
+    $('startBtn').textContent='Audio unavailable in this browser';console.error(err);
+  }
+}
+$('startBtn').addEventListener('click',start);
+
+/* --- controls --- */
+const fmtS=v=>Number(v).toFixed(2)+' s';
+function readAdsr(){ctrl.adsr=['a','d','s','r'].map(k=>parseFloat($(k).value));
+  $('aOut').textContent=fmtS(ctrl.adsr[0]);$('dOut').textContent=fmtS(ctrl.adsr[1]);
+  $('sOut').textContent=ctrl.adsr[2].toFixed(2);$('rOut').textContent=fmtS(ctrl.adsr[3]);drawEnv();send();}
+['a','d','s','r'].forEach(k=>$(k).addEventListener('input',readAdsr));
+$('reset').addEventListener('click',()=>{[['a',.02],['d',.10],['s',.60],['r',.10]].forEach(([k,v])=>$(k).value=v);readAdsr();});
+function setFreq(f){ctrl.freq=f;$('freq').value=Math.min(1000,Math.max(50,f));$('freqOut').textContent=Math.round(f)+' Hz';send();}
+$('freq').addEventListener('input',e=>setFreq(parseFloat(e.target.value)));
+$('wave').addEventListener('change',e=>{ctrl.wave=e.target.value;send();});
+$('vol').addEventListener('input',e=>{ctrl.vol=parseFloat(e.target.value);send();});
+function gate(v){ctrl.gate=v;send();}
+$('hold').addEventListener('click',async()=>{await start();gate(1);});
+$('release').addEventListener('click',()=>gate(0));
+
+/* --- envelope preview --- */
+function drawEnv(){
+  const cv=$('env'),W=cv.clientWidth,H=cv.clientHeight,dpr=devicePixelRatio||1;
+  cv.width=W*dpr;cv.height=H*dpr;const g=cv.getContext('2d');g.scale(dpr,dpr);g.clearRect(0,0,W,H);
+  const [A,D,S,R]=ctrl.adsr,hold=0.4,T=A+D+hold+R,px=t=>6+(W-12)*t/T,py=v=>H-6-(H-12)*v;
+  g.strokeStyle='#00b3cc';g.lineWidth=2;g.beginPath();g.moveTo(px(0),py(0));g.lineTo(px(A),py(1));
+  g.lineTo(px(A+D),py(S));g.lineTo(px(A+D+hold),py(S));g.lineTo(px(T),py(0));g.stroke();
+}
+
+/* --- oscilloscope --- */
+const buf=new Float32Array(2048);
+function scope(){
+  const cv=$('scope'),W=cv.clientWidth,H=cv.clientHeight,dpr=devicePixelRatio||1;
+  if(cv.width!==W*dpr||cv.height!==H*dpr){cv.width=W*dpr;cv.height=H*dpr;}
+  const g=cv.getContext('2d');g.setTransform(dpr,0,0,dpr,0,0);g.fillStyle='#000';g.fillRect(0,0,W,H);
+  g.strokeStyle='#333';g.lineWidth=1;g.beginPath();
+  for(let i=1;i<8;i++){const x=W*i/8;g.moveTo(x,0);g.lineTo(x,H);}
+  for(let i=1;i<4;i++){const y=H*i/4;g.moveTo(0,y);g.lineTo(W,y);}g.stroke();
+  if(an)an.getFloatTimeDomainData(buf);else buf.fill(0);
+  g.strokeStyle='#00b3cc';g.lineWidth=2;g.beginPath();
+  for(let i=0;i<buf.length;i++){const x=W*i/(buf.length-1),y=H/2-buf[i]*H*0.45;i?g.lineTo(x,y):g.moveTo(x,y);}
+  g.stroke();requestAnimationFrame(scope);
+}
+requestAnimationFrame(scope);
+
+/* --- keyboard --- */
+const NOTES=[['C4',60,'a'],['C#4',61,'w'],['D4',62,'s'],['D#4',63,'e'],['E4',64,'d'],['F4',65,'f'],['F#4',66,'t'],['G4',67,'g'],['G#4',68,'y'],['A4',69,'h'],['A#4',70,'u'],['B4',71,'j'],['C5',72,'k']];
+const hz=m=>440*Math.pow(2,(m-69)/12);
+const keysEl=$('keys');const whites=NOTES.filter(n=>!n[0].includes('#'));
+const keyEls={};
+function layout(){
+  const W=keysEl.clientWidth,ww=W/whites.length;let wi=0;
+  NOTES.forEach(([name,m])=>{const el=keyEls[m];
+    if(name.includes('#')){el.style.left=(wi*ww-ww*0.3)+'px';el.style.width=(ww*0.6)+'px';}
+    else{el.style.left=(wi*ww)+'px';el.style.width=(ww-2)+'px';wi++;}});
+}
+NOTES.forEach(([name,m,k])=>{const el=document.createElement('div');
+  el.className='key '+(name.includes('#')?'black':'white');el.tabIndex=0;el.setAttribute('role','button');el.setAttribute('aria-label',name);
+  el.innerHTML=`<small>${k.toUpperCase()}</small>`;keysEl.appendChild(el);keyEls[m]=el;
+  el.addEventListener('pointerdown',async e=>{e.preventDefault();el.setPointerCapture(e.pointerId);await start();noteOn(m);});
+  el.addEventListener('pointerup',()=>noteOff(m));el.addEventListener('pointercancel',()=>noteOff(m));});
+new ResizeObserver(layout).observe(keysEl);
+let held=[];
+function noteOn(m){held=held.filter(x=>x!==m);held.push(m);Object.values(keyEls).forEach(e=>e.classList.remove('on'));keyEls[m]?.classList.add('on');setFreq(hz(m));gate(1);}
+function noteOff(m){keyEls[m]?.classList.remove('on');held=held.filter(x=>x!==m);
+  if(held.length){const last=held[held.length-1];keyEls[last]?.classList.add('on');setFreq(hz(last));}else gate(0);}
+const keyMap=Object.fromEntries(NOTES.map(([,m,k])=>[k,m]));
+addEventListener('keydown',async e=>{if(e.repeat||e.metaKey||e.ctrlKey||e.altKey||/INPUT|SELECT|TEXTAREA/.test(e.target.tagName))return;
+  const m=keyMap[e.key.toLowerCase()];if(m===undefined)return;e.preventDefault();await start();noteOn(m);});
+addEventListener('keyup',e=>{const m=keyMap[e.key.toLowerCase()];if(m!==undefined)noteOff(m);});
+
+/* --- sequencer (same semantics as play_sequence: gate on for dur, off for 0.05 s) --- */
+const N={C4:261.63,Db4:277.18,D4:293.66,E4:329.63,F4:349.23,G4:392.00,Ab4:415.30,A4:440.00,B4:493.88,C5:523.25};
+const q=0.36,h=0.72,e=0.18;
+const SONGS={
+  ode:[['E4',q],['E4',q],['F4',q],['G4',q],['G4',q],['F4',q],['E4',q],['D4',q],['C4',q],['C4',q],['D4',q],['E4',q],['E4',q*1.5],['D4',e],['D4',h],
+       ['E4',q],['E4',q],['F4',q],['G4',q],['G4',q],['F4',q],['E4',q],['D4',q],['C4',q],['C4',q],['D4',q],['E4',q],['D4',q*1.5],['C4',e],['C4',h]],
+  twinkle:[['C4',q],['C4',q],['G4',q],['G4',q],['A4',q],['A4',q],['G4',h],['F4',q],['F4',q],['E4',q],['E4',q],['D4',q],['D4',q],['C4',h]],
+  sarali:[['C4',q],['Db4',q],['E4',q],['F4',q],['G4',q],['Ab4',q],['B4',q],['C5',h],['C5',q],['B4',q],['Ab4',q],['G4',q],['F4',q],['E4',q],['Db4',q],['C4',h]]
+};
+let playing=0;
+const wait=s=>new Promise(r=>setTimeout(r,s*1000));
+$('play').addEventListener('click',async()=>{
+  await start();const id=++playing;const song=SONGS[$('track').value];
+  for(const [n,d] of song){if(id!==playing)return;setFreq(N[n]);gate(1);await wait(d);if(id!==playing)return;gate(0);await wait(0.05);}
+  if(id===playing)gate(0);
+});
+$('stopBtn').addEventListener('click',()=>{playing++;gate(0);});
+
+readAdsr();addEventListener('resize',drawEnv);
+}
+</script>
+</body>
+</html>
